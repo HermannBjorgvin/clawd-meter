@@ -17,6 +17,7 @@
 #include "pace.h"
 #include "fable.h"
 #include "account_line.h"
+#include "reset_text.h"
 
 // Where everything goes, from the panel's shape (layout.h). Computed once in
 // ui_init() and treated as const for the rest of the program; a new panel
@@ -391,18 +392,46 @@ static void place_fable(const FableOverlay& f, int fable_pct, int value) {
 
 static void hide_fable(const FableOverlay& f) { lv_obj_add_flag(f.clip, LV_OBJ_FLAG_HIDDEN); }
 
+static ResetTextMode reset_text_mode = RESET_TEXT_COUNTDOWN;
+
+static int reset_font_width(const char* s, void*) { return layout_text_width(L.reset_font, s); }
+
+// The mode the reset lines are drawn in: the chosen one while the app sends
+// the clock and that mode's widest line fits both cards, else the countdown.
+// One answer for both lines, so they always read alike.
+static ResetTextMode shown_reset_text(void) {
+    if (reset_text_mode == RESET_TEXT_COUNTDOWN || clock_base_epoch <= 0) return RESET_TEXT_COUNTDOWN;
+    const int w0 = L.card[0].w, w1 = L.card[1].w;
+    const int inner = (w1 > 0 && w1 < w0 ? w1 : w0) - 2 * L.pad_x;
+    // Measuring every digit takes a few hundred glyph lookups: keep the answer
+    // until the mode, the clock format or the room changes.
+    static int fit_key = -1;
+    static bool fits = false;
+    const int key = (inner << 8) | (clock_fmt << 2) | reset_text_mode;
+    if (key != fit_key) {
+        fits = reset_text_fits(reset_text_mode, clock_fmt, reset_font_width, nullptr, inner);
+        fit_key = key;
+    }
+    return fits ? reset_text_mode : RESET_TEXT_COUNTDOWN;
+}
+
 // `none`: what a missing reset time means (-1 in the payload): the session
 // window hasn't started, the weekly one is unknown.
 static void format_reset_time(int mins, char* buf, size_t len, const char* none) {
-    if (mins < 0) {
-        snprintf(buf, len, "%s", none);
-    } else if (mins < 60) {
-        snprintf(buf, len, "Resets in %dm", mins);
-    } else if (mins < 1440) {
-        snprintf(buf, len, "Resets in %dh %dm", mins / 60, mins % 60);
-    } else {
-        snprintf(buf, len, "Resets in %dd %dh", mins / 1440, (mins % 1440) / 60);
-    }
+    reset_text_format(buf, len, shown_reset_text(), mins, clock_base_epoch, clock_fmt, none);
+}
+
+static void draw_session_reset(const UsageData* d) {
+    char buf[48];
+    format_reset_time(d->session_reset_mins, buf, sizeof(buf), d->weekly_only ? "---" : "Not started");
+    lv_label_set_text(lbl_session_reset, buf);
+}
+
+static void draw_weekly_reset(const UsageData* d) {
+    char buf[48];
+    format_reset_time(d->weekly_reset_mins, buf, sizeof(buf), "---");
+    lv_obj_set_style_text_font(lbl_weekly_reset, L.reset_font, 0);
+    lv_label_set_text(lbl_weekly_reset, buf);
 }
 
 static lv_obj_t* make_panel(lv_obj_t* parent, int x, int y, int w, int h) {
@@ -1006,6 +1035,15 @@ void ui_set_pace_marker(bool on) {
     if (have_last_data) apply_bar_colors(&last_data);
 }
 
+// Redraws the reset lines from the last numbers, as ui_update() would.
+void ui_set_reset_text(ResetTextMode mode) {
+    if (mode == reset_text_mode) return;
+    reset_text_mode = mode;
+    if (!have_last_data || last_data.enterprise) return;
+    draw_session_reset(&last_data);
+    if (!codex_resets_card(&last_data)) draw_weekly_reset(&last_data);
+}
+
 void ui_apply_theme(void) {
     for (int i = 0; i < n_themed; i++) paint(themed[i]);
     apply_pair_text();   // its last line follows the hold state
@@ -1074,16 +1112,13 @@ void ui_update(const UsageData* data) {
         }
     }
 
-    char buf[48];
-
     if (data->enterprise) {
         lv_label_set_text_fmt(lbl_session_pct, "%d", s_pct);
         lv_obj_align_to(lbl_session_pct_sym, lbl_session_pct,
                         LV_ALIGN_OUT_RIGHT_TOP, 4, 12);
     } else {
         lv_label_set_text_fmt(lbl_session_pct, "%d%%", s_pct);
-        format_reset_time(data->session_reset_mins, buf, sizeof(buf), data->weekly_only ? "---" : "Not started");
-        lv_label_set_text(lbl_session_reset, buf);
+        draw_session_reset(data);
     }
 
     lv_bar_set_value(bar_session, s_pct, LV_ANIM_ON);
@@ -1102,9 +1137,7 @@ void ui_update(const UsageData* data) {
         lv_label_set_text(lbl_weekly_label, L.pills[1]);
         lv_label_set_text_fmt(lbl_weekly_pct, "%d%%", w_pct);
         lv_bar_set_value(bar_weekly, w_pct, LV_ANIM_ON);
-        format_reset_time(data->weekly_reset_mins, buf, sizeof(buf), "---");
-        lv_obj_set_style_text_font(lbl_weekly_reset, L.reset_font, 0);
-        lv_label_set_text(lbl_weekly_reset, buf);
+        draw_weekly_reset(data);
     }
     if (!resets_card) hide_resets_card();
     apply_bar_colors(data);

@@ -1,5 +1,6 @@
 #include "payload.h"
 #include "button_action.h"
+#include "reset_text.h"
 #include <ArduinoJson.h>
 #include <string.h>
 
@@ -129,6 +130,8 @@ bool payload_parse(const char* json, UsageData* out, const char** err) {
 
     JsonVariant pm = doc["pm"];
     d.pace_marker = pm.isNull() ? -1 : (int8_t)((pm | 0) ? 1 : 0);
+    JsonVariant rt = doc["rt"];
+    d.reset_text = rt.isNull() ? -1 : (int8_t)reset_text_mode_clamp(rt | 0);
     JsonVariant ss = doc["ss"];
     if (ss.isNull()) {
         d.screensaver = -1;

@@ -122,6 +122,11 @@ pub struct Payload {
     /// value it got.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pm: Option<u8>,
+    /// How the meters say when a window resets
+    /// ([`crate::config::ResetTime::code`]): 0 the countdown, 1 the clock
+    /// time, 2 both. The device keeps the last value it got.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rt: Option<u8>,
     /// Minutes of quiet before Clawd's face covers the meters, 0 = never.
     /// The device keeps the last value it got.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -166,8 +171,8 @@ pub struct Payload {
 /// Every key [`Payload`] can emit, in serialization order.
 pub const PAYLOAD_KEYS: &[&str] = &[
     "s", "sr", "w", "wr", "wf", "st", "acct", "pv", "an", "al", "rc", "rx", "tp", "pd", "rd", "t", "tf", "c", "ok",
-    "b", "m", "x", "a", "e", "es", "n", "rp", "lv", "aa", "pm", "ss", "pk", "ds", "qs", "qe", "k1", "k2", "k3", "th",
-    "fc",
+    "b", "m", "x", "a", "e", "es", "n", "rp", "lv", "aa", "pm", "rt", "ss", "pk", "ds", "qs", "qe", "k1", "k2", "k3",
+    "th", "fc",
 ];
 
 /// The fast-clock keys added in v0.4 (old firmware ignores them).
@@ -809,6 +814,7 @@ mod tests {
             lv: Some(5),
             aa: Some(120),
             pm: Some(1),
+            rt: Some(2),
             ss: Some(30),
             pk: Some(1),
             ds: Some(1),
@@ -874,6 +880,7 @@ mod tests {
             lv: Some(3),
             aa: Some(120),
             pm: Some(1),
+            rt: Some(2),
             ss: Some(0),
             pk: Some(0),
             ds: Some(1),

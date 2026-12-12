@@ -18,6 +18,8 @@
 //   rp  1 = usage numbers are a replay        lv  liveliness 1-5 (clamped), -1 absent
 //   aa  attention animation seconds 0-120 (clamped, 0 = off), -1 absent
 //   pm  pace marker on the usage bars, 1 on / 0 off, -1 absent
+//   rt  the reset lines: 0 countdown, 1 clock time, 2 both (reset_text.h;
+//       unknown values read as the countdown), -1 absent
 //   ss  screensaver after this many quiet minutes 0-60 (0 = never), -1 absent
 //   pk  face on tap (the peek), 1 on / 0 off, -1 absent
 //   ds  display sleep: 0 off, 1 quiet hours, 2 with the computer (unknown

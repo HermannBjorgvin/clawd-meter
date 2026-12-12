@@ -121,7 +121,8 @@ The app writes one complete JSON object per write to RX
   primary, secondary and PWR buttons do: presets 0–7, keyboard shortcuts
   and media keys as bit fields, `button_action.h`), `lv` (liveliness 1–5), `aa`
   (attention animation seconds: 120, 30, 10, 0 = off; only his animation,
-  not the alert), `pm` (pace marker on the usage bars, `pace.h`), `ss`
+  not the alert), `pm` (pace marker on the usage bars, `pace.h`), `rt`
+  (the reset lines: countdown, clock time or both, `reset_text.h`), `ss`
   (screensaver quiet minutes, 0 = never), `pk` (face on tap), `ds` (display
   sleep: 0 never, 1 through the quiet hours, 2 with the computer; with 1,
   `qs`/`qe`, the minutes until the quiet hours next begin and end, which the
