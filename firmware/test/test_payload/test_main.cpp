@@ -159,6 +159,28 @@ static void test_screensaver(void) {
     TEST_ASSERT_EQUAL_INT(1, d.tap_face);
 }
 
+static void test_display_sleep(void) {
+    UsageData d;
+    TEST_ASSERT_TRUE(payload_parse("{\"s\":5}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(-1, d.display_sleep);    // absent: keep the saved setting
+    TEST_ASSERT_EQUAL_INT(0, d.quiet_hours.begins_in_min);
+    TEST_ASSERT_TRUE(payload_parse("{\"ds\":0}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(DISPLAY_SLEEP_OFF, d.display_sleep);
+    TEST_ASSERT_TRUE(payload_parse("{\"ds\":2}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(DISPLAY_SLEEP_WITH_COMPUTER, d.display_sleep);
+    TEST_ASSERT_TRUE(payload_parse("{\"ds\":9}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(DISPLAY_SLEEP_OFF, d.display_sleep);   // a mode this firmware doesn't know
+    TEST_ASSERT_TRUE(payload_parse("{\"ds\":1,\"qs\":60,\"qe\":540}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(DISPLAY_SLEEP_QUIET_HOURS, d.display_sleep);
+    TEST_ASSERT_EQUAL_INT(60, d.quiet_hours.begins_in_min);
+    TEST_ASSERT_EQUAL_INT(540, d.quiet_hours.ends_in_min);
+    // Half of them, or a value past a day, is no quiet hours at all.
+    TEST_ASSERT_TRUE(payload_parse("{\"ds\":1,\"qs\":60}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(0, d.quiet_hours.begins_in_min);
+    TEST_ASSERT_TRUE(payload_parse("{\"ds\":1,\"qs\":60,\"qe\":1441}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(0, d.quiet_hours.begins_in_min);
+}
+
 static void test_button_actions(void) {
     UsageData d;
     TEST_ASSERT_TRUE(payload_parse("{\"ok\":true}", &d, nullptr));
@@ -281,6 +303,29 @@ static void test_fable_weekly(void) {
     TEST_ASSERT_EQUAL_INT(39, fable_overlay_w(70, 40, 111, fable_fill_w(111, 40)));
 }
 
+// `an`, the shown account's name: printable ASCII, at most 24, "" when absent.
+static void test_account_name(void) {
+    UsageData d;
+    TEST_ASSERT_TRUE(payload_parse("{\"ok\":true}", &d, nullptr));
+    TEST_ASSERT_EQUAL_STRING("", d.account);                 // an older app
+    TEST_ASSERT_TRUE(payload_parse("{\"an\":\"~/.codex\",\"ok\":true}", &d, nullptr));
+    TEST_ASSERT_EQUAL_STRING("~/.codex", d.account);
+    TEST_ASSERT_TRUE(payload_parse("{\"an\":\"~/.claude-work-account-with-a-long-name\"}", &d, nullptr));
+    TEST_ASSERT_EQUAL_size_t(sizeof(d.account) - 1, strlen(d.account));
+    TEST_ASSERT_EQUAL_STRING("~/.claude-work-account-w", d.account);
+    TEST_ASSERT_TRUE(payload_parse("{\"an\":\"~/caf\u00e9\\tx\"}", &d, nullptr));
+    TEST_ASSERT_EQUAL_STRING("~/caf???x", d.account);        // UTF-8 bytes and a tab
+    TEST_ASSERT_TRUE(payload_parse("{\"an\":7}", &d, nullptr));
+    TEST_ASSERT_EQUAL_STRING("", d.account);                 // not a string
+    // `al`: the most recent account, only with a name.
+    TEST_ASSERT_TRUE(payload_parse("{\"an\":\"~/.codex\",\"al\":1}", &d, nullptr));
+    TEST_ASSERT_TRUE(d.account_auto);
+    TEST_ASSERT_TRUE(payload_parse("{\"an\":\"~/.codex\"}", &d, nullptr));
+    TEST_ASSERT_FALSE(d.account_auto);                       // chosen
+    TEST_ASSERT_TRUE(payload_parse("{\"al\":1}", &d, nullptr));
+    TEST_ASSERT_FALSE(d.account_auto);                       // no name: nothing to show
+}
+
 static void test_long_strings_truncate(void) {
     UsageData d;
     TEST_ASSERT_TRUE(payload_parse("{\"st\":\"abcdefghijklmnopqrstuvwxyz\"}", &d, nullptr));
@@ -343,9 +388,11 @@ int main(void) {
     RUN_TEST(test_attention_animation);
     RUN_TEST(test_pace_marker);
     RUN_TEST(test_screensaver);
+    RUN_TEST(test_display_sleep);
     RUN_TEST(test_button_actions);
     RUN_TEST(test_theme);
     RUN_TEST(test_fable_weekly);
     RUN_TEST(test_long_strings_truncate);
+    RUN_TEST(test_account_name);
     return UNITY_END();
 }

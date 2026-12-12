@@ -52,6 +52,7 @@ Nested `CLAUDE.md` files load when you read or edit a file in their folder.
 | `lilygo_t_display_s3` | LILYGO T-Display S3 (non-touch) | ST7789 i80 parallel 170×320, BOOT + a PWR-role key |
 | `waveshare_lcd_2` | Waveshare ESP32-S3-Touch-LCD-2 | ST7789T3 SPI 240×320, CST816D touch, no usable buttons |
 | `waveshare_epaper_154` | Waveshare ESP32-S3-ePaper-1.54 | SSD1681 e-paper 200×200, no touch, `minimal_ui` |
+| `waveshare_epaper_154_c6` | Waveshare ESP32-C6-ePaper-1.54 | C6 (no PSRAM), SSD1681 e-paper 200×200, panel power and battery latch on a TCA9554, ES8311 chime, `minimal_ui` |
 | `xingzhi_cube_183` | Xingzhi Cube 1.83 TFT WiFi | ST7789-type SPI 284×240 landscape, no touch, 3 buttons, battery ADC |
 | `freenove_s3_display_nontouch` | Freenove ESP32-S3 Display (FNK0104A, non-touch) | ILI9341 SPI 240×320, minimal UI, BOOT is the only button |
 | `sensecap_indicator_d1l` | Seeed SenseCap Indicator D1L | ST7701S RGB 480×480, FT6x36 touch, PCA9535; GPIO 38 key is the PWR role |
@@ -98,6 +99,14 @@ The app writes one complete JSON object per write to RX
   Ultra, the endpoint's `five_hour: null`): `s`/`sr` stay 0/-1 for older
   firmware, and the device shows `w`/`wr` alone as its main meter.
   `{"ok":false}` means no data.
+- Account, with two or more: `an` names the shown account (`~/.codex`,
+  ASCII, ≤ 24) and `al:1` marks it as the most recent one ("Auto: …").
+  The device shows the name for 3 s when either changes and in place of
+  every third verb (never over an alert, stale or minimal), and starts its
+  rate math over when a real sample comes from another account, so a switch
+  isn't a reset or a rise (unless two names come out the same after the
+  24-byte ASCII cut); a name appearing or going (an account added or
+  removed) starts it over too. Absent = one account or an older app.
 - Codex (a trial): `pv:"codex"` marks a Codex account's numbers (same usage
   keys; the device draws its Codex screen and keeps them out of Clawd's rate
   math), `rc`/`rx` its reset credits held and each held one's expiry date
@@ -109,18 +118,22 @@ The app writes one complete JSON object per write to RX
   (heartbeats and writes between polls): the rate math and reset detector skip
   them, but a new `es` in the same write still fires.
 - Device settings, on every data payload: `k1`/`k2`/`k3` (what the
-  primary, secondary and PWR buttons do: presets 0–6, keyboard shortcuts
+  primary, secondary and PWR buttons do: presets 0–7, keyboard shortcuts
   and media keys as bit fields, `button_action.h`), `lv` (liveliness 1–5), `aa`
   (attention animation seconds: 120, 30, 10, 0 = off; only his animation,
   not the alert), `pm` (pace marker on the usage bars, `pace.h`), `ss`
-  (screensaver quiet minutes, 0 = never), `pk` (face on tap), `th`
+  (screensaver quiet minutes, 0 = never), `pk` (face on tap), `ds` (display
+  sleep: 0 never, 1 through the quiet hours, 2 with the computer; with 1,
+  `qs`/`qe`, the minutes until the quiet hours next begin and end, which the
+  device counts down and never stores, `display_sleep.h`), `th`
   (the palette, 11 hex colours run together, `theme_palette.h`; never any
   other length, or older firmware drops it) and `fc` (the Fable overlay's
   colour, 6 hex digits, `fable.h`). The device keeps them in NVS
   (`clawd_prefs.cpp`) so they apply from boot.
 - Device → app: `0x01` on REQ (`…-0004`) when it has no data yet;
   `{"dismiss":true}` on TX (`…-0003`) when a tap or the 2-minute timeout ends
-  an alert. The app clears its own alert and doesn't echo a clear back. Alerts
+  an alert; `{"next":true}` on TX when a Next account button (preset 7) is
+  pressed, and the app saves the next `device_account`. The app clears its own alert and doesn't echo a clear back. Alerts
   nobody clears expire in the app after 2 minutes (a test alert after 30 s);
   if the device still shows one, the app sends `x`.
 

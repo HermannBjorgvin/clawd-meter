@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include "theme_palette.h"
+#include "display_sleep.h"
 
 // Plain data, no Arduino types, so payload parsing and the signal logic can be
 // unit-tested on the host (test/test_signals).
@@ -24,6 +25,14 @@ struct UsageData {
     bool codex;              // `pv` "codex": an OpenAI Codex account (a trial). The
                              //   numbers are drawn on the Codex screen (white bars,
                              //   "Codex" pill) and never reach Clawd's rate math
+    char account[25];        // `an` the shown account's short name ("~/.codex"),
+                             //   printable ASCII, at most 24; "" = absent (one
+                             //   account, or an older app). A change tells the
+                             //   account apart (signals) and shows it for a
+                             //   moment (ui)
+    bool account_auto;       // `al` 1: that account is the most recent one
+                             //   (the app picks it), not one chosen; shown
+                             //   as "Auto: <name>"
     int16_t resets_held;     // `rc` Codex reset credits held (0-999); -1 = absent:
                              //   no Resets card
     int8_t  resets_expiry_n; // `rx` how many expiry dates came (0-10); -1 = absent
@@ -51,6 +60,9 @@ struct UsageData {
     int8_t   pace_marker;    // `pm` 1 = pace marker on the usage bars, 0 = off; -1 = absent
     int16_t  screensaver;    // `ss` screensaver after this many quiet minutes, 0-60 (0 = never); -1 = absent
     int8_t   tap_face;       // `pk` 1 = a tap on the meters raises the face, 0 = it doesn't; -1 = absent
+    int8_t   display_sleep;  // `ds` when the panel goes dark on its own: a DisplaySleepMode; -1 = absent
+    QuietHours quiet_hours;  // `qs`/`qe` minutes until the quiet hours next begin and end;
+                             //      zeroes = absent or out of range (display_sleep.h)
     int32_t  btn_primary;    // `k1` PRIMARY button action (button_action.h); -1 = absent
     int32_t  btn_secondary;  // `k2` the same for SECONDARY; -1 = absent
     int32_t  btn_pwr;        // `k3` the same for a PWR short press; -1 = absent
