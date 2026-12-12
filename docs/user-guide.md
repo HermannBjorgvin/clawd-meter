@@ -274,6 +274,12 @@ the line, amber when it's ahead, and red at the limit. Off (the default),
 the bars go amber at 50% and red at 80%. A bar with no reset time yet keeps
 those colours, and spend-capped accounts are unchanged.
 
+**Reset time** sets how the meters say when usage resets: the countdown
+("Resets in 2h 46m", the default), the clock time ("Resets at 10:50am", or
+"Resets Sat 8:00pm" a day or more out), or both ("Resets 2h 46m (10:50am)").
+It needs the **Clock** on, and follows its 12 or 24 hours. A board whose
+cards are too narrow for the longer lines keeps the countdown.
+
 **Colors** sets the board's palette. **System theme**, the default, follows
 this computer's light or dark mode: the board shows **Dark** (its own
 palette) or **Light** and switches within a couple of seconds when the mode
@@ -485,6 +491,7 @@ seconds and preserves comments and unknown keys when saving.
 | `liveliness` | `3` | How lively Clawd is, `1` (No-nonsense) to `5` (All-nonsense). Set with **Animation silliness** on the Device page. |
 | `attention_anim` | `2m` | How long Clawd points and waves for an alert: `off`, `10s`, `30s` or `2m`. The alert itself is unchanged. Set with **Attention animation** on the Device page. |
 | `pace_marker` | `off` | `on` marks the elapsed share of each usage window on the device's bars and colours them by pace. Set with **Pace marker** on the Device page. |
+| `reset_time` | `countdown` | How the device's reset lines read: `countdown`, `clock` (the time of the reset) or `both`. Needs `clock` on. Set with **Reset time** on the Device page. |
 | `screensaver` | `10m` | How long the device sits quiet before Clawd's face covers the meters: `2m`, `5m`, `10m`, `30m`, or `off` for never. Set with **Screensaver** on the Device page. |
 | `tap_face` | `on` | `off` stops a tap on the meters from bringing Clawd's face up. Set with **Face on tap** on the Device page. |
 | `display_sleep` | `off` | When the device's panel goes dark on its own while plugged in: `quiet` through the quiet hours, `computer` while the Bluetooth link to the computer is down (it is asleep, off or out of range). Set with **Display sleep** on the Device page. |

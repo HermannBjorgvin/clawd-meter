@@ -7,6 +7,7 @@
 #include <math.h>
 #include <initializer_list>
 #include "../../src/layout.cpp"
+#include "reset_text.h"
 
 struct Panel { const char* name; int16_t w, h; bool round; };
 
@@ -75,6 +76,12 @@ static void check_apart(const char* what, Box a, Box b) {
 }
 
 static int text_w(const lv_font_t* f, const char* s) { return layout_text_width(f, s); }
+static int reset_w(const char* s, void*) { return layout_text_width(L.reset_font, s); }
+// Whether `mode`'s widest reset line fits both cards, as ui.cpp asks.
+static bool reset_fits(ResetTextMode mode, int clock_fmt) {
+    const int w = (L.card[1].w > 0 && L.card[1].w < L.card[0].w ? L.card[1].w : L.card[0].w) - 2 * L.pad_x;
+    return reset_text_fits(mode, clock_fmt, reset_w, nullptr, w);
+}
 // Ink height of a line of digits or capitals: the line box minus the descender.
 static int ink_h(const lv_font_t* f) { return f->line_height - f->base_line; }
 
@@ -274,6 +281,11 @@ static void test_medium_320x480(void) {
     TEST_ASSERT_EQUAL_PTR(PILL_TEXT, L.pills);
     TEST_ASSERT_EQUAL_PTR(&font_mono_24, L.status_font);
     TEST_ASSERT_EQUAL_INT16(-15, L.status_y);
+    // Room for every reset line: "Resets 4d 20h (Wed 10:00pm)" is the widest.
+    for (int fmt : { 12, 24 }) {
+        TEST_ASSERT_TRUE(reset_fits(RESET_TEXT_CLOCK, fmt));
+        TEST_ASSERT_TRUE(reset_fits(RESET_TEXT_BOTH, fmt));
+    }
 }
 
 static void test_large_410x502(void) {
@@ -365,6 +377,10 @@ static void print_layouts(void) {
         snprintf(msg, sizeof(msg), "%-22s resets: title \"%s\" ticket %d, chips %dx%d in a %dpx-line font, %d tall, gap %d, y %d",
                  p.name, L.resets_title, L.resets_ticket, L.resets_cols, L.resets_rows,
                  L.resets_font->line_height, L.resets_chip_h, L.resets_gap, L.resets_chips_y);
+        TEST_MESSAGE(msg);
+        snprintf(msg, sizeof(msg), "%-22s reset time: clock %s/%s, both %s/%s (12 h/24 h)", p.name,
+                 reset_fits(RESET_TEXT_CLOCK, 12) ? "yes" : "no", reset_fits(RESET_TEXT_CLOCK, 24) ? "yes" : "no",
+                 reset_fits(RESET_TEXT_BOTH, 12) ? "yes" : "no", reset_fits(RESET_TEXT_BOTH, 24) ? "yes" : "no");
         TEST_MESSAGE(msg);
     }
 }

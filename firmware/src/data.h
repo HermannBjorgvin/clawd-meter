@@ -58,6 +58,7 @@ struct UsageData {
     int8_t   liveliness;     // `lv` 1-5 (clamped); -1 = absent (keep the saved level)
     int16_t  attn_anim_s;    // `aa` attention animation, seconds 0-120 (0 = off); -1 = absent
     int8_t   pace_marker;    // `pm` 1 = pace marker on the usage bars, 0 = off; -1 = absent
+    int8_t   reset_text;     // `rt` how the reset lines read: a ResetTextMode; -1 = absent
     int16_t  screensaver;    // `ss` screensaver after this many quiet minutes, 0-60 (0 = never); -1 = absent
     int8_t   tap_face;       // `pk` 1 = a tap on the meters raises the face, 0 = it doesn't; -1 = absent
     int8_t   display_sleep;  // `ds` when the panel goes dark on its own: a DisplaySleepMode; -1 = absent

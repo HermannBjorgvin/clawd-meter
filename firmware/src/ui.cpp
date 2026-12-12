@@ -17,6 +17,7 @@
 #include "pace.h"
 #include "fable.h"
 #include "account_line.h"
+#include "reset_text.h"
 
 // Where everything goes, from the panel's shape (layout.h). Computed once in
 // ui_init() and treated as const for the rest of the program; a new panel
@@ -391,99 +392,46 @@ static void place_fable(const FableOverlay& f, int fable_pct, int value) {
 
 static void hide_fable(const FableOverlay& f) { lv_obj_add_flag(f.clip, LV_OBJ_FLAG_HIDDEN); }
 
+static ResetTextMode reset_text_mode = RESET_TEXT_COUNTDOWN;
+
+static int reset_font_width(const char* s, void*) { return layout_text_width(L.reset_font, s); }
+
+// The mode the reset lines are drawn in: the chosen one while the app sends
+// the clock and that mode's widest line fits both cards, else the countdown.
+// One answer for both lines, so they always read alike.
+static ResetTextMode shown_reset_text(void) {
+    if (reset_text_mode == RESET_TEXT_COUNTDOWN || clock_base_epoch <= 0) return RESET_TEXT_COUNTDOWN;
+    const int w0 = L.card[0].w, w1 = L.card[1].w;
+    const int inner = (w1 > 0 && w1 < w0 ? w1 : w0) - 2 * L.pad_x;
+    // Measuring every digit takes a few hundred glyph lookups: keep the answer
+    // until the mode, the clock format or the room changes.
+    static int fit_key = -1;
+    static bool fits = false;
+    const int key = (inner << 8) | (clock_fmt << 2) | reset_text_mode;
+    if (key != fit_key) {
+        fits = reset_text_fits(reset_text_mode, clock_fmt, reset_font_width, nullptr, inner);
+        fit_key = key;
+    }
+    return fits ? reset_text_mode : RESET_TEXT_COUNTDOWN;
+}
+
 // `none`: what a missing reset time means (-1 in the payload): the session
 // window hasn't started, the weekly one is unknown.
 static void format_reset_time(int mins, char* buf, size_t len, const char* none) {
-    if (mins < 0) {
-        snprintf(buf, len, "%s", none);
-    } else if (mins < 60) {
-        snprintf(buf, len, "Resets in %dm", mins);
-    } else if (mins < 1440) {
-        snprintf(buf, len, "Resets in %dh %dm", mins / 60, mins % 60);
-    } else {
-        snprintf(buf, len, "Resets in %dd %dh", mins / 1440, (mins % 1440) / 60);
-    }
+    reset_text_format(buf, len, shown_reset_text(), mins, clock_base_epoch, clock_fmt, none);
 }
 
-// The reset's wall-clock time: "14:32", or "2:32p" on a 12-hour clock (short,
-// so the weekly line with its weekday fits).
-static void format_reset_clock(char* buf, size_t len, int hour, int min) {
-    if (clock_fmt != 12) {
-        snprintf(buf, len, "%02d:%02d", hour, min);
-        return;
-    }
-    int h12 = hour % 12;
-    if (h12 == 0) h12 = 12;
-    snprintf(buf, len, "%d:%02d%s", h12, min, hour < 12 ? "a" : "p");
+static void draw_session_reset(const UsageData* d) {
+    char buf[48];
+    format_reset_time(d->session_reset_mins, buf, sizeof(buf), d->weekly_only ? "---" : "Not started");
+    lv_label_set_text(lbl_session_reset, buf);
 }
 
-static const char* const RESET_DAYS[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-
-// The widest digit from lo to hi in the reset font.
-static char widest_digit(char lo, char hi) {
-    char best = lo;
-    for (char c = lo + 1; c <= hi; c++) {
-        const char a[2] = {best, 0}, b[2] = {c, 0};
-        if (layout_text_width(L.reset_font, b) > layout_text_width(L.reset_font, a)) best = c;
-    }
-    return best;
-}
-
-// Whether the widest line of this shape (countdown unit, weekday, clock format)
-// fits card `card`. Measured on a worst-case template, not the live text, so the
-// suffix doesn't come and go as the countdown's digits change width.
-static bool reset_clock_fits(int mins, bool with_day, int card) {
-    char day[4] = "Sun";
-    for (const char* n : RESET_DAYS)
-        if (layout_text_width(L.reset_font, n) > layout_text_width(L.reset_font, day)) snprintf(day, sizeof(day), "%s", n);
-    // Placeholders for the digits each position can hold: # any, D days 1-7,
-    // T the countdown hours' tens 1-2, N a minute's leading digit 1-5. The
-    // 12-hour clock's widest hours are 10-12, so its tens digit is always 1.
-    char count[24];
-    snprintf(count, sizeof(count), "%s", mins < 60 ? "Resets in N#m" : mins < 1440 ? "Resets in T#h N#m" : "Resets in Dd T#h");
-    for (char* p = count; *p; p++) {
-        if (*p == '#') *p = widest_digit('0', '9');
-        else if (*p == 'D') *p = widest_digit('1', '7');
-        else if (*p == 'T') *p = widest_digit('1', '2');
-        else if (*p == 'N') *p = widest_digit('1', '5');
-    }
-    int w = 0;
-    for (int pm = 0; pm < 2; pm++) {   // either half of the day may be the wider
-        char clock[16];
-        format_reset_clock(clock, sizeof(clock), 10 + 12 * pm, 0);
-        const char any = widest_digit('0', '9');
-        if (clock_fmt != 12) clock[0] = any;   // 24-hour "00:00"-"23:59"
-        clock[1] = clock[3] = clock[4] = any;
-        char tmpl[64];
-        snprintf(tmpl, sizeof(tmpl), with_day ? "%s (%s %s)" : "%s (%.0s%s)", count, day, clock);
-        const int tw = layout_text_width(L.reset_font, tmpl);
-        if (tw > w) w = tw;
-    }
-    return w <= L.card[card].w - 2 * L.pad_x;
-}
-
-// Appends the wall-clock reset time, "Resets in 2h 14m (14:32)", on boards that
-// opt in (BoardCaps.reset_clock) when the app sends the clock and the widest
-// line of that shape fits card `card`; weekly resets beyond a day also get the
-// weekday. The clock's UTC offset is today's, so a reset after a DST change
-// reads an hour off.
-static void append_reset_clock(int mins, bool weekly, int card, char* buf, size_t len) {
-    if (!board_caps().reset_clock || clock_base_epoch <= 0 || mins < 0) return;
-    const bool with_day = weekly && mins >= 1440;
-    if (!reset_clock_fits(mins, with_day, card)) return;
-    // `mins` is rounded to the nearest minute and the epoch carries seconds:
-    // round the sum too, or a payload sent late in a minute reads a minute early.
-    const time_t at = (time_t)((clock_base_epoch + (long)mins * 60 + 30) / 60 * 60);
-    struct tm t;
-    gmtime_r(&at, &t);   // epoch is already local wall-clock
-    char tbuf[16];
-    format_reset_clock(tbuf, sizeof(tbuf), t.tm_hour, t.tm_min);
-    char full[64];
-    if (with_day)
-        snprintf(full, sizeof(full), "%s (%s %s)", buf, RESET_DAYS[t.tm_wday], tbuf);
-    else
-        snprintf(full, sizeof(full), "%s (%s)", buf, tbuf);
-    snprintf(buf, len, "%s", full);
+static void draw_weekly_reset(const UsageData* d) {
+    char buf[48];
+    format_reset_time(d->weekly_reset_mins, buf, sizeof(buf), "---");
+    lv_obj_set_style_text_font(lbl_weekly_reset, L.reset_font, 0);
+    lv_label_set_text(lbl_weekly_reset, buf);
 }
 
 static lv_obj_t* make_panel(lv_obj_t* parent, int x, int y, int w, int h) {
@@ -1087,6 +1035,15 @@ void ui_set_pace_marker(bool on) {
     if (have_last_data) apply_bar_colors(&last_data);
 }
 
+// Redraws the reset lines from the last numbers, as ui_update() would.
+void ui_set_reset_text(ResetTextMode mode) {
+    if (mode == reset_text_mode) return;
+    reset_text_mode = mode;
+    if (!have_last_data || last_data.enterprise) return;
+    draw_session_reset(&last_data);
+    if (!codex_resets_card(&last_data)) draw_weekly_reset(&last_data);
+}
+
 void ui_apply_theme(void) {
     for (int i = 0; i < n_themed; i++) paint(themed[i]);
     apply_pair_text();   // its last line follows the hold state
@@ -1155,17 +1112,13 @@ void ui_update(const UsageData* data) {
         }
     }
 
-    char buf[48];
-
     if (data->enterprise) {
         lv_label_set_text_fmt(lbl_session_pct, "%d", s_pct);
         lv_obj_align_to(lbl_session_pct_sym, lbl_session_pct,
                         LV_ALIGN_OUT_RIGHT_TOP, 4, 12);
     } else {
         lv_label_set_text_fmt(lbl_session_pct, "%d%%", s_pct);
-        format_reset_time(data->session_reset_mins, buf, sizeof(buf), data->weekly_only ? "---" : "Not started");
-        append_reset_clock(data->session_reset_mins, data->weekly_only, 0, buf, sizeof(buf));
-        lv_label_set_text(lbl_session_reset, buf);
+        draw_session_reset(data);
     }
 
     lv_bar_set_value(bar_session, s_pct, LV_ANIM_ON);
@@ -1184,10 +1137,7 @@ void ui_update(const UsageData* data) {
         lv_label_set_text(lbl_weekly_label, L.pills[1]);
         lv_label_set_text_fmt(lbl_weekly_pct, "%d%%", w_pct);
         lv_bar_set_value(bar_weekly, w_pct, LV_ANIM_ON);
-        format_reset_time(data->weekly_reset_mins, buf, sizeof(buf), "---");
-        append_reset_clock(data->weekly_reset_mins, true, 1, buf, sizeof(buf));
-        lv_obj_set_style_text_font(lbl_weekly_reset, L.reset_font, 0);
-        lv_label_set_text(lbl_weekly_reset, buf);
+        draw_weekly_reset(data);
     }
     if (!resets_card) hide_resets_card();
     apply_bar_colors(data);

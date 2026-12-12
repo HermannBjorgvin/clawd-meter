@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "payload.h"
 #include "fable.h"
+#include "reset_text.h"
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -157,6 +158,20 @@ static void test_screensaver(void) {
     TEST_ASSERT_EQUAL_INT(0, d.tap_face);
     TEST_ASSERT_TRUE(payload_parse("{\"pk\":1}", &d, nullptr));
     TEST_ASSERT_EQUAL_INT(1, d.tap_face);
+}
+
+static void test_reset_text(void) {
+    UsageData d;
+    TEST_ASSERT_TRUE(payload_parse("{\"s\":5}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(-1, d.reset_text);       // absent: keep the saved setting
+    TEST_ASSERT_TRUE(payload_parse("{\"rt\":0}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(RESET_TEXT_COUNTDOWN, d.reset_text);
+    TEST_ASSERT_TRUE(payload_parse("{\"rt\":1}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(RESET_TEXT_CLOCK, d.reset_text);
+    TEST_ASSERT_TRUE(payload_parse("{\"rt\":2}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(RESET_TEXT_BOTH, d.reset_text);
+    TEST_ASSERT_TRUE(payload_parse("{\"rt\":7}", &d, nullptr));
+    TEST_ASSERT_EQUAL_INT(RESET_TEXT_COUNTDOWN, d.reset_text);   // a mode this firmware doesn't know
 }
 
 static void test_display_sleep(void) {
@@ -388,6 +403,7 @@ int main(void) {
     RUN_TEST(test_attention_animation);
     RUN_TEST(test_pace_marker);
     RUN_TEST(test_screensaver);
+    RUN_TEST(test_reset_text);
     RUN_TEST(test_display_sleep);
     RUN_TEST(test_button_actions);
     RUN_TEST(test_theme);
